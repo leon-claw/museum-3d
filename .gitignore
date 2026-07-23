@@ -1,0 +1,11 @@
+.venv/
+.uv-cache/
+.uv-python/
+.model-cache/
+vendor/
+runs/
+web_uploads/
+.playwright-cli/
+output/playwright/
+__pycache__/
+*.py[cod]
