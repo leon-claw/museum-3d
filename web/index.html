@@ -93,7 +93,7 @@
 
       .mode-tabs {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, 1fr);
         margin-bottom: 22px;
         border: 1px solid var(--line-strong);
         background: rgba(245, 239, 227, 0.46);
@@ -109,6 +109,16 @@
       .mode-tab + .mode-tab { border-left: 1px solid var(--line-strong); }
       .mode-tab.active { background: var(--ink); color: var(--paper-raised); }
       .mode-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .operation-lock {
+        margin: -10px 0 18px;
+        padding: 9px 11px;
+        border-left: 3px solid var(--accent);
+        background: rgba(231, 199, 184, 0.42);
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.6;
+      }
 
       .upload-shell { position: relative; }
       .upload-zone {
@@ -177,6 +187,31 @@
       .primary-button:disabled { cursor: not-allowed; opacity: 0.38; }
 
       .feedback { min-height: 18px; margin: 8px 0 0; color: var(--danger); font-size: 10px; }
+
+      .view-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .view-slot { min-width: 0; border: 1px solid var(--line); background: rgba(245, 239, 227, 0.52); }
+      .view-dropzone {
+        position: relative;
+        height: 116px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-bottom: 1px dashed var(--line);
+        cursor: pointer;
+        text-align: center;
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+      .view-dropzone:hover, .view-dropzone:focus-visible, .view-dropzone.dragging { background: rgba(231, 199, 184, 0.3); border-color: var(--accent); outline: none; }
+      .view-dropzone[aria-disabled="true"] { cursor: wait; opacity: 0.55; }
+      .view-placeholder strong { display: block; font-size: 10px; }
+      .view-placeholder small { display: block; margin-top: 5px; color: var(--muted); font-size: 8px; }
+      .view-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .view-slot-footer { min-height: 41px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 9px; }
+      .view-slot-footer strong { font-size: 9px; }
+      .view-badge { margin-left: 4px; color: var(--accent); font-size: 7px; font-weight: 400; }
+      .view-remove { padding: 0; border: 0; border-bottom: 1px solid currentColor; background: transparent; color: var(--muted); font-size: 8px; cursor: pointer; }
+      .view-remove:disabled { cursor: not-allowed; opacity: 0.4; }
+      .view-count { margin: 9px 0 0; color: var(--muted); font-size: 9px; }
 
       .task-card { margin-top: 25px; padding-top: 18px; border-top: 1px solid var(--line); animation: reveal 240ms ease both; }
       @keyframes reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
@@ -269,9 +304,11 @@
         </header>
 
         <div class="mode-tabs" role="tablist" aria-label="输入方式">
-          <button id="image-tab" class="mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="image-panel">图片生成模型</button>
+          <button id="image-tab" class="mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="image-panel">单图生成</button>
+          <button id="multiview-tab" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="multiview-panel">多视图融合</button>
           <button id="glb-tab" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="glb-panel">直接查看 GLB</button>
         </div>
+        <div id="operation-lock" class="operation-lock" role="status" hidden></div>
 
         <div id="image-panel" role="tabpanel" aria-labelledby="image-tab">
           <form id="form" novalidate>
@@ -298,39 +335,52 @@
           <button id="submit" class="primary-button" type="submit" disabled>生成带材质 GLB</button>
           </form>
 
-        <section id="task-card" class="task-card" aria-live="polite" hidden>
-          <div class="task-heading"><strong>02 / 生成任务</strong><span id="elapsed" class="task-time">已等待 0 秒</span></div>
-          <div class="indeterminate" aria-hidden="true"></div>
-          <ol class="steps" aria-label="生成阶段">
-            <li class="step" data-stage="queued">排队</li>
-            <li class="step" data-stage="preparing">准备</li>
-            <li class="step" data-stage="generating_shape">几何</li>
-            <li class="step" data-stage="generating_texture">材质</li>
-            <li class="step" data-stage="exporting">导出</li>
-          </ol>
-          <p id="task-message" class="task-message"></p>
-          <p id="task-detail" class="task-detail"></p>
-
-          <div id="result-card" class="result-card" hidden>
-            <h2>模型已生成</h2>
-            <div class="path-label">GLB 文件路径</div>
-            <div id="output-path" class="path-value"></div>
-            <div class="action-row">
-              <button id="copy-path" class="secondary-button" type="button">复制路径</button>
-              <button id="download-model" class="secondary-button" type="button">下载 GLB</button>
-            </div>
-          </div>
-
-          <div id="error-card" class="error-card" hidden>
-            <h2>生成未完成</h2>
-            <p id="error-message" class="error-message"></p>
-            <div class="path-label">错误日志</div>
-            <div id="log-path" class="path-value"></div>
-          </div>
-        </section>
-
-          <p class="fine-print">模型会根据单张图片补全不可见部分。GPU 一次只处理一个任务，生成期间请保持此页面打开。</p>
+          <p class="fine-print">模型会根据单张图片补全不可见部分。生成期间三个操作区均为只读。</p>
         </div>
+
+        <section id="multiview-panel" role="tabpanel" aria-labelledby="multiview-tab" hidden>
+          <form id="multiview-form" novalidate>
+            <div class="section-label"><strong>01 / 固定视角图片</strong><span>2–4 张 · 正面必填</span></div>
+            <div class="view-grid">
+              <div class="view-slot" data-view="front">
+                <label class="view-dropzone" for="mv-front" tabindex="0">
+                  <div class="view-placeholder"><strong>＋ 添加正面图</strong><small>用于融合与材质</small></div>
+                  <img class="view-thumb" alt="正面图预览" hidden />
+                </label>
+                <input id="mv-front" type="file" data-view-input="front" accept=".jpg,.jpeg,.png,.webp,.bmp" />
+                <div class="view-slot-footer"><strong>正面 <span class="view-badge">必填</span></strong><button class="view-remove" type="button" data-remove-view="front" hidden>移除</button></div>
+              </div>
+              <div class="view-slot" data-view="back">
+                <label class="view-dropzone" for="mv-back" tabindex="0">
+                  <div class="view-placeholder"><strong>＋ 添加背面图</strong><small>固定为背面视角</small></div>
+                  <img class="view-thumb" alt="背面图预览" hidden />
+                </label>
+                <input id="mv-back" type="file" data-view-input="back" accept=".jpg,.jpeg,.png,.webp,.bmp" />
+                <div class="view-slot-footer"><strong>背面 <span class="view-badge">可选</span></strong><button class="view-remove" type="button" data-remove-view="back" hidden>移除</button></div>
+              </div>
+              <div class="view-slot" data-view="left">
+                <label class="view-dropzone" for="mv-left" tabindex="0">
+                  <div class="view-placeholder"><strong>＋ 添加左侧图</strong><small>固定为左侧视角</small></div>
+                  <img class="view-thumb" alt="左侧图预览" hidden />
+                </label>
+                <input id="mv-left" type="file" data-view-input="left" accept=".jpg,.jpeg,.png,.webp,.bmp" />
+                <div class="view-slot-footer"><strong>左侧 <span class="view-badge">可选</span></strong><button class="view-remove" type="button" data-remove-view="left" hidden>移除</button></div>
+              </div>
+              <div class="view-slot" data-view="right">
+                <label class="view-dropzone" for="mv-right" tabindex="0">
+                  <div class="view-placeholder"><strong>＋ 添加右侧图</strong><small>固定为右侧视角</small></div>
+                  <img class="view-thumb" alt="右侧图预览" hidden />
+                </label>
+                <input id="mv-right" type="file" data-view-input="right" accept=".jpg,.jpeg,.png,.webp,.bmp" />
+                <div class="view-slot-footer"><strong>右侧 <span class="view-badge">可选</span></strong><button class="view-remove" type="button" data-remove-view="right" hidden>移除</button></div>
+              </div>
+            </div>
+            <p id="view-count" class="view-count">已选择 0 / 4 张</p>
+            <p id="multiview-feedback" class="feedback" role="alert"></p>
+            <button id="multiview-submit" class="primary-button" type="submit" disabled>融合并生成带材质 GLB</button>
+          </form>
+          <p class="fine-print">请把图片放入对应方向；系统不会自动判断视角。所有图片融合几何，正面图用于生成材质。</p>
+        </section>
 
         <section id="glb-panel" role="tabpanel" aria-labelledby="glb-tab" hidden>
           <div class="section-label"><strong>01 / 选择模型</strong><span>本地读取 · 不上传</span></div>
@@ -354,6 +404,35 @@
           </div>
           <p id="glb-feedback" class="feedback" role="alert"></p>
           <p class="fine-print">模型文件只在当前浏览器中读取，不会发送到本地服务。浏览器不会提供文件的绝对路径。</p>
+        </section>
+
+        <section id="task-card" class="task-card" aria-live="polite" hidden>
+          <div class="task-heading"><strong>当前生成任务</strong><span id="elapsed" class="task-time">已等待 0 秒</span></div>
+          <div class="indeterminate" aria-hidden="true"></div>
+          <ol class="steps" aria-label="生成阶段">
+            <li class="step" data-stage="queued">排队</li>
+            <li class="step" data-stage="preparing">准备</li>
+            <li class="step" data-stage="generating_shape">几何</li>
+            <li class="step" data-stage="generating_texture">材质</li>
+            <li class="step" data-stage="exporting">导出</li>
+          </ol>
+          <p id="task-message" class="task-message"></p>
+          <p id="task-detail" class="task-detail"></p>
+          <div id="result-card" class="result-card" hidden>
+            <h2>模型已生成</h2>
+            <div class="path-label">GLB 文件路径</div>
+            <div id="output-path" class="path-value"></div>
+            <div class="action-row">
+              <button id="copy-path" class="secondary-button" type="button">复制路径</button>
+              <button id="download-model" class="secondary-button" type="button">下载 GLB</button>
+            </div>
+          </div>
+          <div id="error-card" class="error-card" hidden>
+            <h2>生成未完成</h2>
+            <p id="error-message" class="error-message"></p>
+            <div class="path-label">错误日志</div>
+            <div id="log-path" class="path-value"></div>
+          </div>
         </section>
       </aside>
 
@@ -388,9 +467,12 @@
       const introTitle = document.querySelector('#intro-title');
       const introCopy = document.querySelector('#intro-copy');
       const imageTab = document.querySelector('#image-tab');
+      const multiviewTab = document.querySelector('#multiview-tab');
       const glbTab = document.querySelector('#glb-tab');
       const imagePanel = document.querySelector('#image-panel');
+      const multiviewPanel = document.querySelector('#multiview-panel');
       const glbPanel = document.querySelector('#glb-panel');
+      const operationLock = document.querySelector('#operation-lock');
       const form = document.querySelector('#form');
       const input = document.querySelector('#image');
       const dropzone = document.querySelector('#dropzone');
@@ -427,6 +509,12 @@
       const glbFileDetail = document.querySelector('#glb-file-detail');
       const glbFeedback = document.querySelector('#glb-feedback');
       const replaceGlbButton = document.querySelector('#replace-glb');
+      const multiviewForm = document.querySelector('#multiview-form');
+      const multiviewSubmit = document.querySelector('#multiview-submit');
+      const multiviewFeedback = document.querySelector('#multiview-feedback');
+      const viewCount = document.querySelector('#view-count');
+      const viewInputs = [...document.querySelectorAll('[data-view-input]')];
+      const viewSlots = [...document.querySelectorAll('[data-view]')];
 
       let selectedFile = null;
       let previewUrl = null;
@@ -435,7 +523,10 @@
       let pollTimer = null;
       let currentJob = null;
       let locked = false;
+      let lockKind = null;
       let mode = 'image';
+      const selectedViews = { front: null, back: null, left: null, right: null };
+      const viewPreviewUrls = { front: null, back: null, left: null, right: null };
       let modelLoadSerial = 0;
       let THREE, OrbitControls, GLTFLoader, renderer, scene, camera, controls, object;
 
@@ -456,27 +547,53 @@
 
       function setMode(nextMode) {
         mode = nextMode;
-        const isImage = mode === 'image';
-        imagePanel.hidden = !isImage;
-        glbPanel.hidden = isImage;
-        imageTab.classList.toggle('active', isImage);
-        glbTab.classList.toggle('active', !isImage);
-        imageTab.setAttribute('aria-selected', String(isImage));
-        glbTab.setAttribute('aria-selected', String(!isImage));
-        introTitle.innerHTML = isImage ? '从图像<br />到模型' : '直接查看<br />GLB 模型';
-        introCopy.textContent = isImage
-          ? '上传一张展品图片，生成带材质的 GLB，并在同一页面检查模型结果。'
-          : '选择电脑上的 GLB 文件，直接在右侧检查几何、材质与模型尺寸。';
+        const configs = {
+          image: {
+            tab: imageTab,
+            panel: imagePanel,
+            title: '从图像<br />到模型',
+            copy: '上传一张展品图片，生成带材质的 GLB，并在同一页面检查模型结果。',
+            emptyTitle: '模型将在这里出现',
+            emptyMessage: '选择图片并开始生成。完成后会自动加载带材质的 GLB。',
+            status: '等待模型'
+          },
+          multiview: {
+            tab: multiviewTab,
+            panel: multiviewPanel,
+            title: '多视图<br />融合建模',
+            copy: '将 2–4 张固定方向图片融合成同一个带材质 GLB。',
+            emptyTitle: '融合结果将在这里出现',
+            emptyMessage: '至少添加正面和另一个视角，完成后模型会自动加载。',
+            status: '等待多视图'
+          },
+          glb: {
+            tab: glbTab,
+            panel: glbPanel,
+            title: '直接查看<br />GLB 模型',
+            copy: '选择电脑上的 GLB 文件，直接在右侧检查几何、材质与模型尺寸。',
+            emptyTitle: '把 GLB 放到这里',
+            emptyMessage: '选择或拖入一个本地 GLB。文件只在浏览器中读取，不会上传。',
+            status: '等待 GLB'
+          }
+        };
+        Object.entries(configs).forEach(([name, config]) => {
+          const active = name === mode;
+          config.panel.hidden = !active;
+          config.tab.classList.toggle('active', active);
+          config.tab.setAttribute('aria-selected', String(active));
+        });
+        const config = configs[mode];
+        introTitle.innerHTML = config.title;
+        introCopy.textContent = config.copy;
         if (!object) {
-          emptyTitle.textContent = isImage ? '模型将在这里出现' : '把 GLB 放到这里';
-          emptyMessage.textContent = isImage
-            ? '选择图片并开始生成。完成后会自动加载带材质的 GLB，无需手动选择文件。'
-            : '选择或拖入一个本地 GLB。文件只在浏览器中读取，不会上传。';
-          viewerStatus.textContent = isImage ? '等待模型' : '等待 GLB';
+          emptyTitle.textContent = config.emptyTitle;
+          emptyMessage.textContent = config.emptyMessage;
+          viewerStatus.textContent = config.status;
         }
       }
 
       imageTab.addEventListener('click', () => setMode('image'));
+      multiviewTab.addEventListener('click', () => setMode('multiview'));
       glbTab.addEventListener('click', () => setMode('glb'));
 
       function validateFile(file) {
@@ -487,11 +604,31 @@
         return '';
       }
 
-      function setLocked(value) {
+      function updateActionStates() {
+        const viewTotal = Object.values(selectedViews).filter(Boolean).length;
+        submit.disabled = locked || !selectedFile;
+        multiviewSubmit.disabled = locked || !selectedViews.front || viewTotal < 2;
+        viewCount.textContent = `已选择 ${viewTotal} / 4 张`;
+      }
+
+      function setLocked(value, kind = null) {
         locked = value;
+        lockKind = value ? kind : null;
         input.disabled = value;
+        glbInput.disabled = value;
         replaceButton.disabled = value;
+        replaceGlbButton.disabled = value;
         dropzone.setAttribute('aria-disabled', String(value));
+        glbDropzone.setAttribute('aria-disabled', String(value));
+        viewInputs.forEach(viewInput => { viewInput.disabled = value; });
+        document.querySelectorAll('.view-dropzone').forEach(zone => zone.setAttribute('aria-disabled', String(value)));
+        document.querySelectorAll('[data-remove-view]').forEach(button => { button.disabled = value; });
+        operationLock.hidden = !value;
+        if (value) {
+          const label = kind === 'multiview' ? '多视图融合' : kind === 'glb' ? 'GLB 加载' : '单图生成';
+          operationLock.textContent = `${label}正在进行。可以切换 Tab 查看，但当前操作结束前不能修改输入或启动其他操作。`;
+        }
+        updateActionStates();
       }
 
       function chooseFile(file) {
@@ -547,6 +684,69 @@
       }));
       dropzone.addEventListener('drop', event => chooseFile(event.dataTransfer.files[0]));
 
+      function chooseView(view, file) {
+        if (locked || !file) return;
+        const problem = validateFile(file);
+        multiviewFeedback.textContent = problem;
+        if (problem) return;
+        selectedViews[view] = file;
+        if (viewPreviewUrls[view]) URL.revokeObjectURL(viewPreviewUrls[view]);
+        viewPreviewUrls[view] = URL.createObjectURL(file);
+        const slot = document.querySelector(`[data-view="${view}"]`);
+        const thumb = slot.querySelector('.view-thumb');
+        thumb.src = viewPreviewUrls[view];
+        thumb.hidden = false;
+        slot.querySelector('.view-placeholder').hidden = true;
+        slot.querySelector('[data-remove-view]').hidden = false;
+        slot.title = file.name;
+        updateActionStates();
+      }
+
+      function removeView(view) {
+        if (locked) return;
+        selectedViews[view] = null;
+        const inputElement = document.querySelector(`[data-view-input="${view}"]`);
+        inputElement.value = '';
+        if (viewPreviewUrls[view]) URL.revokeObjectURL(viewPreviewUrls[view]);
+        viewPreviewUrls[view] = null;
+        const slot = document.querySelector(`[data-view="${view}"]`);
+        const thumb = slot.querySelector('.view-thumb');
+        thumb.removeAttribute('src');
+        thumb.hidden = true;
+        slot.querySelector('.view-placeholder').hidden = false;
+        slot.querySelector('[data-remove-view]').hidden = true;
+        slot.removeAttribute('title');
+        multiviewFeedback.textContent = '';
+        updateActionStates();
+      }
+
+      viewInputs.forEach(viewInput => {
+        const view = viewInput.dataset.viewInput;
+        viewInput.addEventListener('change', () => chooseView(view, viewInput.files[0]));
+      });
+      document.querySelectorAll('[data-remove-view]').forEach(button => {
+        button.addEventListener('click', () => removeView(button.dataset.removeView));
+      });
+      viewSlots.forEach(slot => {
+        const view = slot.dataset.view;
+        const zone = slot.querySelector('.view-dropzone');
+        zone.addEventListener('keydown', event => {
+          if ((event.key === 'Enter' || event.key === ' ') && !locked) {
+            event.preventDefault();
+            document.querySelector(`[data-view-input="${view}"]`).click();
+          }
+        });
+        ['dragenter', 'dragover'].forEach(type => zone.addEventListener(type, event => {
+          event.preventDefault();
+          if (!locked) zone.classList.add('dragging');
+        }));
+        ['dragleave', 'drop'].forEach(type => zone.addEventListener(type, event => {
+          event.preventDefault();
+          zone.classList.remove('dragging');
+        }));
+        zone.addEventListener('drop', event => chooseView(view, event.dataTransfer.files[0]));
+      });
+
       function validateGlb(file) {
         if (!file) return '请选择一个 GLB 文件。';
         if (extensionOf(file.name) !== 'glb') return '文件格式不支持，请选择 .glb 文件。';
@@ -555,11 +755,11 @@
       }
 
       function showGlbPicker() {
-        glbInput.click();
+        if (!locked) glbInput.click();
       }
 
       function chooseGlb(file) {
-        if (!file) return;
+        if (locked || !file) return;
         const problem = validateGlb(file);
         glbFeedback.textContent = problem;
         if (problem) return;
@@ -572,6 +772,7 @@
         glbDropzone.hidden = true;
         glbFileCard.hidden = false;
         glbFeedback.textContent = '正在读取 GLB…';
+        setLocked(true, 'glb');
         loadModel(modelUrl, {
           label: file.name,
           size: file.size,
@@ -579,6 +780,7 @@
           onSuccess: () => { glbFeedback.textContent = ''; },
           onError: message => { glbFeedback.textContent = message; },
           onSettled: () => {
+            setLocked(false);
             URL.revokeObjectURL(modelUrl);
             if (localModelUrl === modelUrl) localModelUrl = null;
           }
@@ -622,22 +824,25 @@
         viewerEmpty.classList.toggle('generating', data.status === 'running');
         viewerStatus.className = 'viewport-status active';
         viewerStatus.textContent = data.status === 'queued' ? '等待 GPU' : '正在生成';
-        emptyTitle.textContent = data.stage === 'generating_texture' ? '正在生成材质' : '模型正在形成';
+        emptyTitle.textContent = data.stage === 'generating_texture'
+          ? '正在生成材质'
+          : data.kind === 'multiview' ? '正在融合多个视角' : '模型正在形成';
         emptyMessage.textContent = data.message;
       }
 
       function renderJob(data) {
         currentJob = data;
+        if (data.status === 'queued' || data.status === 'running') setLocked(true, data.kind);
         taskCard.hidden = false;
         taskCard.classList.toggle('done', data.status === 'completed');
         taskCard.classList.toggle('failed', data.status === 'failed');
         elapsed.textContent = formatDuration(data.elapsed_seconds);
         taskMessage.textContent = data.message;
-        taskDetail.textContent = data.status === 'queued' && data.queue_position
-          ? `当前排在第 ${data.queue_position} 位；前一个任务完成后会自动开始。`
-          : data.stage === 'generating_texture'
+        taskDetail.textContent = data.stage === 'generating_texture'
             ? '纹理阶段通常最耗时，请保持页面打开。'
-            : '没有可靠的模型内部百分比，因此只显示真实阶段和耗时。';
+            : data.kind === 'multiview'
+              ? `${data.view_count} 个固定视角参与几何融合；没有可靠的模型内部百分比。`
+              : '没有可靠的模型内部百分比，因此只显示真实阶段和耗时。';
         renderSteps(data);
         setViewerWaiting(data);
 
@@ -647,20 +852,23 @@
         if (data.status === 'completed') {
           clearInterval(pollTimer);
           setLocked(false);
-          submit.disabled = false;
           submit.textContent = '使用当前图片重新生成';
+          multiviewSubmit.textContent = '使用当前视角重新融合';
+          updateActionStates();
           outputPath.textContent = data.output_path;
           copyPath.textContent = '复制路径';
           copyPath.onclick = () => copyText(data.output_path, copyPath);
           downloadModel.onclick = () => window.open(data.model_url, '_blank', 'noopener');
-          loadModel(data.model_url);
+          if (data.partial_success) taskDetail.textContent = `材质生成失败，当前预览为几何 GLB：${data.texture_error || '请查看日志。'}`;
+          loadModel(data.model_url, { label: data.partial_success ? '几何 GLB（材质失败）' : '带材质 GLB' });
         }
 
         if (data.status === 'failed') {
           clearInterval(pollTimer);
           setLocked(false);
-          submit.disabled = false;
           submit.textContent = '重新生成';
+          multiviewSubmit.textContent = '重新融合';
+          updateActionStates();
           errorMessage.textContent = data.error || '生成过程未完成。';
           logPath.textContent = data.log_path || '未提供日志路径';
           viewerStatus.className = 'viewport-status';
@@ -679,11 +887,17 @@
         }
       }
 
+      function responseError(data, fallback) {
+        if (typeof data?.detail === 'string') return data.detail;
+        if (data?.detail?.message) return data.detail.message;
+        return fallback;
+      }
+
       async function pollJob() {
         try {
           const response = await fetch(`/api/jobs/${jobId}`, { cache: 'no-store' });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.detail || '无法读取任务状态。');
+          if (!response.ok) throw new Error(responseError(data, '无法读取任务状态。'));
           renderJob(data);
         } catch (error) {
           clearInterval(pollTimer);
@@ -705,7 +919,7 @@
         if (problem) return;
 
         clearInterval(pollTimer);
-        setLocked(true);
+        setLocked(true, 'image');
         submit.disabled = true;
         submit.textContent = '正在提交…';
         taskCard.hidden = false;
@@ -726,7 +940,7 @@
         try {
           const response = await fetch('/api/jobs', { method: 'POST', body });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.detail || '上传失败。');
+          if (!response.ok) throw new Error(responseError(data, '上传失败。'));
           jobId = data.id;
           submit.textContent = '生成中…';
           renderJob(data);
@@ -739,6 +953,57 @@
           logPath.textContent = '任务尚未创建。';
           submit.disabled = false;
           submit.textContent = '重新提交';
+          viewerEmpty.classList.remove('generating');
+          viewerStatus.className = 'viewport-status';
+          viewerStatus.textContent = '提交失败';
+        }
+      });
+
+      multiviewForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const viewTotal = Object.values(selectedViews).filter(Boolean).length;
+        const problem = !selectedViews.front
+          ? '请先添加正面图。'
+          : viewTotal < 2 ? '至少还需要一个背面、左侧或右侧视角。' : '';
+        multiviewFeedback.textContent = problem;
+        if (problem || locked) return;
+
+        clearInterval(pollTimer);
+        setLocked(true, 'multiview');
+        multiviewSubmit.textContent = '正在提交…';
+        taskCard.hidden = false;
+        taskCard.classList.remove('done', 'failed');
+        resultCard.hidden = true;
+        errorCard.hidden = true;
+        taskMessage.textContent = `正在上传 ${viewTotal} 张固定视角图片。`;
+        taskDetail.textContent = '图片只发送到当前电脑上的服务。';
+        viewerEmpty.hidden = false;
+        viewerEmpty.classList.add('generating');
+        emptyTitle.textContent = '正在创建融合任务';
+        emptyMessage.textContent = '任务建立后会融合几何，并从正面图生成材质。';
+        viewerStatus.className = 'viewport-status active';
+        viewerStatus.textContent = '正在提交';
+
+        const body = new FormData();
+        Object.entries(selectedViews).forEach(([view, file]) => {
+          if (file) body.append(view, file);
+        });
+        try {
+          const response = await fetch('/api/multiview-jobs', { method: 'POST', body });
+          const data = await response.json();
+          if (!response.ok) throw new Error(responseError(data, '多视图上传失败。'));
+          jobId = data.id;
+          multiviewSubmit.textContent = '融合中…';
+          renderJob(data);
+          pollTimer = setInterval(pollJob, 2000);
+        } catch (error) {
+          setLocked(false);
+          taskCard.classList.add('failed');
+          errorCard.hidden = false;
+          errorMessage.textContent = error.message;
+          logPath.textContent = '任务尚未创建。';
+          multiviewSubmit.textContent = '重新提交';
+          updateActionStates();
           viewerEmpty.classList.remove('generating');
           viewerStatus.className = 'viewport-status';
           viewerStatus.textContent = '提交失败';
@@ -890,6 +1155,26 @@
         controls.update();
         renderer.render(scene, camera);
       }
+
+      async function restoreActiveOperation() {
+        try {
+          const response = await fetch('/api/active-operation', { cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok || !data.busy || !data.operation) return;
+          const active = data.operation;
+          setMode(active.kind === 'multiview' ? 'multiview' : 'image');
+          jobId = active.id;
+          setLocked(true, active.kind);
+          renderJob(active);
+          clearInterval(pollTimer);
+          pollTimer = setInterval(pollJob, 2000);
+        } catch (error) {
+          console.warn('无法恢复活动任务状态。', error);
+        }
+      }
+
+      updateActionStates();
+      restoreActiveOperation();
     </script>
   </body>
 </html>

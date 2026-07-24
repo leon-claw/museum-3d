@@ -14,6 +14,7 @@ $ModelCache = Join-Path $CacheRoot "model-cache"
 $env:UV_CACHE_DIR = Join-Path $CacheRoot "uv-cache"
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $CacheRoot "uv-python"
 $env:HF_HOME = Join-Path $ModelCache "huggingface"
+$env:HF_HUB_DISABLE_XET = "1"
 $env:HY3DGEN_MODELS = Join-Path $ModelCache "hy3dgen"
 $env:U2NET_HOME = Join-Path $ModelCache "u2net"
 

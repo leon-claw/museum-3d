@@ -1,13 +1,13 @@
 # Museum 3D MVP
 
-一个面向 Windows + PowerShell 的本地 Hunyuan3D 批处理工具：每张展品图片独立生成一个 GLB，并用独立的 Three.js 页面检查结果。
+一个面向 Windows + PowerShell 的本地 Hunyuan3D 工作台：支持单图生成、多视图融合为同一个 GLB，以及直接检查本地 GLB。
 
 ## 目录
 
 - `scripts/setup-hunyuan.ps1`：使用 uv 创建项目内虚拟环境、拉取官方 Hunyuan3D-2 仓库并安装形状生成依赖。
 - `scripts/run-generation.ps1`：PowerShell 入口；将一张或多张图片串行转换为 GLB。
 - `scripts/generate_models.py`：生成核心，保存任务元数据与每张图片的独立结果。
-- `web/index.html`：集成图片生成和本地 GLB 直接预览的工作台。
+- `web/index.html`：三个 Tab 共用一个 Three.js 预览区的本地工作台。
 
 ## 首次安装
 
@@ -59,7 +59,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\start-web.ps1
 ```
 
-打开 `http://127.0.0.1:8090`。在“图片生成模型”模式上传图片即可生成带材质的 GLB；切换到“直接查看 GLB”可从浏览器本地读取现有模型，不会上传文件。页面会显示任务阶段和等待时间；生成完成后直接预览，并给出 GLB 的绝对文件路径。GPU 会串行处理任务以适配 16GB 显存。
+打开 `http://127.0.0.1:8090`。左侧提供三个并列 Tab：
+
+- “单图生成”：使用 Hunyuan3D-2mini Turbo 生成带材质 GLB；
+- “多视图融合”：将正面图和 1–3 张背面/左侧/右侧图交给 Hunyuan3D-2mv，融合成同一个 GLB，正面图用于材质；
+- “直接查看 GLB”：从浏览器本地读取现有模型，不上传文件。
+
+三个操作共用右侧 Three.js 预览区。页面会显示真实任务阶段和等待时间；生成完成后自动预览，并给出 GLB 的绝对文件路径。任一生成任务运行时，其他输入和提交操作会锁定，后端也会拒绝并发任务，以适配 16GB 显存。
 
 局域网访问时运行：
 
