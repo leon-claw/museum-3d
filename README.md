@@ -2,6 +2,8 @@
 
 一个面向 Windows + PowerShell 的本地 Hunyuan3D 工作台：支持单图生成、多视图融合为同一个 GLB，以及直接检查本地 GLB。
 
+> 项目状态：半成品 / MVP。当前目标是验证从图片到 3D 模型与 Three.js 预览的流程，不是生产级软件；接口、模型参数、错误恢复、资产管理和部署安全仍可能调整。
+
 ## 目录
 
 - `scripts/setup-hunyuan.ps1`：使用 uv 创建项目内虚拟环境、拉取官方 Hunyuan3D-2 仓库并安装形状生成依赖。
@@ -80,3 +82,19 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 每张图片都按单图模型单独处理；它会补全不可见面，不代表文物的真实几何。
 - 建议使用主体居中、背景干净、非透明/非镜面的展品图片。
 - Hunyuan3D 的模型许可证和源图版权需要在公开发布前单独确认。
+
+## Background image demo 复刻
+
+项目还包含一个独立的 impress.js 风格背景图演示页面，复现原页面的超大世界地图、空间飞行、键盘导航、overview、跳过背景过渡和代码说明页：
+
+```powershell
+.\scripts\start-background-demo.ps1
+```
+
+打开 `http://127.0.0.1:8091/background-demo/`。局域网访问可使用：
+
+```powershell
+.\scripts\start-background-demo.ps1 -BindAll
+```
+
+页面导航：`←` / `→` 或 `PageUp` / `PageDown` 切换步骤，`Esc` 或 `Home` 进入 overview，`Space` 前进。
